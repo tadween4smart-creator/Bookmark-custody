@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Request password reset</h2>
+  <form method="post">
+    <label>Username: <input name="username"></label><br>
+    <button class="btn">Generate reset link</button>
+  </form>
+
+  {% if reset_link %}
+    <h4>Reset link (demo only)</h4>
+    <p class="small">Use this link to set a new password (shown here because the app has no email):</p>
+    <p><a href="{{ reset_link }}">{{ reset_link }}</a></p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Bookmark App</title>
+    <style>
+      body { font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+      nav a { margin-right: 1rem; }
+      .flash { padding: 0.5rem; margin: 0.5rem 0; border-radius: 4px; }
+      .flash.info { background: #e7f3fe; }
+      .flash.success { background: #e6ffed; }
+      .flash.danger { background: #ffecec; }
+      form { margin: 0.5rem 0; }
+      table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+      th, td { padding: 0.4rem; border: 1px solid #ddd; text-align: left; }
+      .small { font-size: 0.9rem; color: #555; }
+      .btn { padding: 0.35rem 0.6rem; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Bookmark App</h1>
+      <nav>
+        <a href="{{ url_for('index') }}">Home</a>
+        {% if current_user.is_authenticated %}
+          <span>Logged in as {{ current_user.username }}</span>
+          <a href="{{ url_for('profile') }}">Profile</a>
+          <a href="{{ url_for('logout') }}">Logout</a>
+          {% if current_user.is_admin %}
+            <a href="{{ url_for('admin_dashboard') }}">Admin</a>
+          {% endif %}
+        {% else %}
+          <a href="{{ url_for('login') }}">Login</a>
+          <a href="{{ url_for('register') }}">Register</a>
+        {% endif %}
+      </nav>
+      <hr>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, msg in messages %}
+          <div class="flash {{ category }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </body>
+</html>

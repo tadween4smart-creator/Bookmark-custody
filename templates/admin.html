@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Admin Dashboard</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Username</th><th>Admin</th><th>Active</th><th>Created</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for u in users %}
+        <tr>
+          <td>{{ u.id }}</td>
+          <td>{{ u.username }}</td>
+          <td>{{ 'Yes' if u.is_admin else 'No' }}</td>
+          <td>{{ 'Yes' if u.is_active else 'No' }}</td>
+          <td class="small">{{ u.created_at }}</td>
+          <td>
+            {% if current_user.id != u.id %}
+              <form style="display:inline" method="post" action="{{ url_for('admin_deactivate', user_id=u.id) }}">
+                <button class="btn">Deactivate (change pw)</button>
+              </form>
+            {% endif %}
+            <form style="display:inline" method="post" action="{{ url_for('admin_activate', user_id=u.id) }}">
+              <button class="btn">Activate</button>
+            </form>
+            <form style="display:inline" method="post" action="{{ url_for('admin_set_password', user_id=u.id) }}">
+              <input name="new_password" placeholder="new password" size="12">
+              <button class="btn">Set password</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

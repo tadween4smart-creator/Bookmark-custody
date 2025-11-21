@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+  {% if current_user.is_authenticated %}
+    <h2>Your bookmarks</h2>
+    <form action="{{ url_for('add_bookmark') }}" method="post">
+      <input name="title" placeholder="Title (optional)" size="40">
+      <input name="url" placeholder="https://example.com" size="50">
+      <button class="btn">Add</button>
+    </form>
+
+    {% if bookmarks %}
+      <table>
+        <thead><tr><th>Title</th><th>URL</th><th>Added</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for bm in bookmarks %}
+            <tr>
+              <td>{{ bm.title }}</td>
+              <td><a href="{{ bm.url }}" target="_blank">{{ bm.url }}</a></td>
+              <td class="small">{{ bm.created_at }}</td>
+              <td>
+                <form style="display:inline" action="{{ url_for('delete_bookmark', bm_id=bm.id) }}" method="post">
+                  <button class="btn">Delete</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>No bookmarks yet.</p>
+    {% endif %}
+  {% else %}
+    <h2>Welcome</h2>
+    <p>This is a small bookmarks demo. Please <a href="{{ url_for('login') }}">log in</a> or <a href="{{ url_for('register') }}">create an account</a>.</p>
+  {% endif %}
+{% endblock %}
