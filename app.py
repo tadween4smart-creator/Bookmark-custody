@@ -1,6 +1,5 @@
 from datetime import datetime
 import os
-import secrets
 
 from flask import (
     Flask, render_template, redirect, url_for, request,
@@ -11,8 +10,6 @@ from flask_login import (
     LoginManager, UserMixin, login_user, login_required,
     current_user, logout_user
 )
-from werkzeug.security import generate_password_hash, check_password_hash
-from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 # Configuration
 app = Flask(__name__)
@@ -25,14 +22,13 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
-serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'])
 
 
 # Models
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
-    password_hash = db.Column(db.String(256), nullable=False)
+    password_hash = db.Column(db.String(256), nullable=False)  # Keeping the name for compatibility
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -40,12 +36,13 @@ class User(UserMixin, db.Model):
     bookmarks = db.relationship('Bookmark', backref='owner', lazy=True)
 
     def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
+        # Store password in plain text (INSECURE - for development only)
+        self.password_hash = password
 
     def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
+        # Compare plain text passwords (INSECURE - for development only)
+        return self.password_hash == password
 
-    # Flask-Login expects this property
     def get_id(self):
         return str(self.id)
 
@@ -65,16 +62,21 @@ def load_user(user_id):
 
 
 # Create DB and a default admin if none exist
-@app.before_first_request
+first_request = True
+
+@app.before_request
 def setup_db():
-    db.create_all()
-    admin = User.query.filter_by(username='admin').first()
-    if admin is None:
-        admin = User(username='admin', is_admin=True)
-        admin.set_password('admin')  # CHANGE ON FIRST USE
-        db.session.add(admin)
-        db.session.commit()
-        app.logger.info('Created default admin user with username "admin" and password "admin".')
+    global first_request
+    if first_request:
+        db.create_all()
+        admin = User.query.filter_by(username='admin').first()
+        if admin is None:
+            admin = User(username='admin', is_admin=True)
+            admin.set_password('admin')  # Stored in plain text
+            db.session.add(admin)
+            db.session.commit()
+            app.logger.info('Created default admin user with username "admin" and password "admin".')
+        first_request = False
 
 
 # Routes
@@ -101,7 +103,7 @@ def register():
             flash('Username already exists.', 'danger')
             return redirect(url_for('register'))
         user = User(username=username)
-        user.set_password(password)
+        user.set_password(password)  # Stored in plain text
         db.session.add(user)
         db.session.commit()
         flash('Registration successful. You can now log in.', 'success')
@@ -117,7 +119,7 @@ def login():
         username = request.form['username'].strip()
         password = request.form['password']
         user = User.query.filter_by(username=username).first()
-        if user and user.is_active and user.check_password(password):
+        if user and user.is_active and user.check_password(password):  # Plain text comparison
             login_user(user)
             flash('Logged in successfully.', 'success')
             return redirect(url_for('index'))
@@ -169,13 +171,13 @@ def profile():
     if request.method == 'POST':
         old = request.form.get('old_password', '')
         new = request.form.get('new_password', '')
-        if not current_user.check_password(old):
+        if not current_user.check_password(old):  # Plain text comparison
             flash('Current password is incorrect.', 'danger')
             return redirect(url_for('profile'))
         if not new:
             flash('New password required.', 'danger')
             return redirect(url_for('profile'))
-        current_user.set_password(new)
+        current_user.set_password(new)  # Stored in plain text
         db.session.commit()
         flash('Password changed successfully.', 'success')
         return redirect(url_for('index'))
@@ -192,7 +194,9 @@ def reset_password_request():
         username = request.form.get('username', '').strip()
         user = User.query.filter_by(username=username).first()
         if user:
-            token = serializer.dumps({'username': user.username}, salt='password-reset-salt')
+            # Simple token generation without cryptography
+            import time
+            token = f"reset_{user.username}_{int(time.time())}"
             reset_link = url_for('reset_password', token=token, _external=True)
             flash('Password reset link generated. In a real app this would be emailed.', 'info')
         else:
@@ -204,13 +208,28 @@ def reset_password_request():
 def reset_password(token):
     if current_user.is_authenticated:
         return redirect(url_for('index'))
+    
+    # Simple token parsing without cryptography
     try:
-        data = serializer.loads(token, salt='password-reset-salt', max_age=3600)
-        username = data.get('username')
-    except SignatureExpired:
-        flash('The reset link has expired.', 'danger')
-        return redirect(url_for('reset_password_request'))
-    except BadSignature:
+        if not token.startswith('reset_'):
+            flash('Invalid reset token.', 'danger')
+            return redirect(url_for('reset_password_request'))
+        
+        parts = token.split('_')
+        if len(parts) != 3:
+            flash('Invalid reset token.', 'danger')
+            return redirect(url_for('reset_password_request'))
+            
+        username = parts[1]
+        token_time = int(parts[2])
+        current_time = int(datetime.now().timestamp())
+        
+        # Check if token is expired (1 hour)
+        if current_time - token_time > 3600:
+            flash('The reset link has expired.', 'danger')
+            return redirect(url_for('reset_password_request'))
+            
+    except (ValueError, IndexError):
         flash('Invalid reset token.', 'danger')
         return redirect(url_for('reset_password_request'))
 
@@ -220,7 +239,7 @@ def reset_password(token):
         if not new_password:
             flash('Password required.', 'danger')
             return redirect(url_for('reset_password', token=token))
-        user.set_password(new_password)
+        user.set_password(new_password)  # Stored in plain text
         user.is_active = True  # ensure reactivated on reset
         db.session.commit()
         flash('Password reset successful. You can now log in.', 'success')
@@ -256,11 +275,10 @@ def admin_deactivate(user_id):
         return redirect(url_for('admin_dashboard'))
     user = User.query.get_or_404(user_id)
     user.is_active = False
-    # "Deactivate by changing password" -> set a random password so stored password is changed
-    random_pw = secrets.token_urlsafe(16)
-    user.set_password(random_pw)
+    # "Deactivate by changing password" - set a simple deactivated password
+    user.set_password('deactivated_account')
     db.session.commit()
-    flash(f'User {user.username} deactivated. (password changed)', 'info')
+    flash(f'User {user.username} deactivated.', 'info')
     return redirect(url_for('admin_dashboard'))
 
 
@@ -284,7 +302,7 @@ def admin_set_password(user_id):
     if not new_pw:
         flash('New password required.', 'danger')
         return redirect(url_for('admin_dashboard'))
-    user.set_password(new_pw)
+    user.set_password(new_pw)  # Stored in plain text
     user.is_active = True  # ensure user can log in after admin sets password
     db.session.commit()
     flash(f'Password for {user.username} updated by admin.', 'success')
